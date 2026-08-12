@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chapter 38 — Hierarchical Architecture</title>
+    
+    <!-- Tailwind CSS for layout utilities -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --page: #fff5f8;
+            --root: #f7b7ca;
+            --root-highlight: #ffd8e5;
+            --root-deep: #efa5be;
+            
+            --group: #ffe8ef;
+            --leaf: #ffffff;
+            
+            --line: #e9a4bd;
+            --line-soft: #f3c9d8;
+            
+            --text: #383838;
+            --muted: #707070;
+            
+            --accent: #d75b87;
+            --root-icon: #96365a;
+            
+            --border: #f0d7e0;
+            --group-border: #f0c6d5;
+            --root-border: #efa8c0;
+            --hover-border: #e7b0c4;
+        }
+
+        body {
+            font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+            background-color: var(--page);
+            color: var(--text);
+            overflow-x: auto;
+            margin: 0;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .page-shell {
+            min-width: 1480px;
+            padding: 34px 42px 52px;
+        }
+
+        header h1 {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--text);
+            margin-bottom: 40px;
+            text-align: left;
+        }
+
+        .map-canvas {
+            max-width: 1680px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 44px;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* Branch Layout */
+        .branch {
+            display: grid;
+            grid-template-columns: 265px minmax(1120px, 1fr);
+            column-gap: 64px;
+            align-items: center;
+            position: relative;
+        }
+
+        .branch + .branch {
+            border-top: 1px dashed rgba(223, 142, 173, 0.22);
+            padding-top: 42px;
+        }
+
+        /* Card System */
+        .card {
+            border-radius: 11px;
+            min-height: 33px;
+            padding: 0.48rem 0.85rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.55rem;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            color: var(--text);
+            font-size: 11.5px;
+            font-weight: 500;
+            line-height: 1.22;
+            white-space: nowrap;
+            position: relative;
+            z-index: 10;
+            box-shadow: 0 2px 6px rgba(195, 96, 132, 0.08);
+            transition: all 0.2s ease;
+        }
+
+        .card:hover {
+            border-color: var(--hover-border);
+            box-shadow: 0 5px 12px rgba(195, 96, 132, 0.12);
+        }
+
+        .card-root {
+            min-height: 76px;
+            background: linear-gradient(145deg, var(--root-highlight) 0%, var(--root) 68%, var(--root-deep) 100%);
+            border-color: var(--root-border);
+            font-weight: 700;
+            font-size: 14.5px;
+            line-height: 1.3;
+            padding: 0.9rem 1rem;
+            box-shadow: 0 7px 18px rgba(189, 83, 124, 0.14);
+            white-space: normal;
+            max-width: 260px;
+        }
+
+        .card-group {
+            background: var(--group);
+            border-color: var(--group-border);
+            font-weight: 650;
+            font-size: 12px;
+            min-height: 38px;
+        }
+
+        .card-leaf {
+            background: rgba(255, 255, 255, 0.96);
+        }
+
+        /* Hierarchical Node Groups */
+        .node-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+            position: relative;
+        }
+        
+        .node-group-dense {
+            gap: 0.45rem;
+        }
+
+        /* Left-To-Right Curved Connector Engine */
+        .has-parent {
+            position: relative;
+        }
+
+        .has-children {
+            display: flex;
+            align-items: center;
+            gap: 4rem; /* 64px gap horizontally */
+        }
+
+        /* Base spine for middle children (seamlessly overlapping vertically) */
+        .has-parent::before {
+            content: "";
+            position: absolute;
+            left: -2rem;
+            top: -1rem; /* Extend up to merge with sibling */
+            bottom: -1rem; /* Extend down to merge with sibling */
+            border-left: 2px solid var(--line);
+            z-index: 1;
+        }
+
+        /* Top arc for the very first child */
+        .node-group > .has-parent:first-child::before {
+            top: calc(50% - 1px);
+            bottom: -1rem; /* Extend down to merge */
+            border-top-left-radius: 12px;
+            border-top: 2px solid var(--line);
+            width: 2rem;
+        }
+
+        /* Bottom arc for the very last child */
+        .node-group > .has-parent:last-child::before {
+            top: -1rem; /* Extend up to merge */
+            bottom: calc(50% - 1px);
+            border-bottom-left-radius: 12px;
+            border-bottom: 2px solid var(--line);
+            width: 2rem;
+        }
+
+        /* Single child special handling (straight line, no curves) */
+        .node-group > .has-parent:first-child:last-child::before {
+            display: none;
+        }
+
+        /* Horizontal branch for middle children */
+        .child-connector {
+            position: absolute;
+            left: -2rem;
+            top: calc(50% - 1px);
+            width: 2rem;
+            height: 2px;
+            background: var(--line);
+            z-index: 1;
+        }
+        
+        /* Hide standard horizontal branch for first/last because ::before arcs handle it */
+        .node-group > .has-parent:first-child > .child-connector,
+        .node-group > .has-parent:last-child > .child-connector {
+            display: none;
+        }
+        
+        /* Restore standard horizontal branch for single children */
+        .node-group > .has-parent:first-child:last-child > .child-connector {
+            display: block;
+        }
+
+        /* Right-ward connectors from parents */
+        .parent-connector, .root-connector {
+            position: absolute;
+            right: -2rem;
+            top: calc(50% - 1px);
+            width: 2rem;
+            height: 2px;
+            background: var(--line);
+            z-index: 1;
+        }
+
+        /* Icon Styling */
+        .icon-sm {
+            width: 1rem;
+            height: 1rem;
+            fill: none;
+            stroke: var(--accent);
+            stroke-width: 1.6;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
+        }
+
+        .card-root .icon-sm {
+            width: 1.55rem;
+            height: 1.55rem;
+            stroke: var(--root-icon);
+        }
+
+        /* Decorative Elements */
+        .bg-deco {
+            position: fixed;
+            pointer-events: none;
+            z-index: 0;
+            fill: #eba2bb;
+            opacity: 0.12;
+        }
+
+        /* Print CSS */
+        @media print {
+            @page {
+                size: A3 landscape;
+                margin: 8mm;
+            }
+            html, body {
+                background: #ffffff;
+            }
+            .page-shell {
+                padding: 0;
+                min-width: 0;
+            }
+            .branch {
+                break-inside: avoid;
+            }
+            .card {
+                box-shadow: none;
+                border: 1px solid #ddd;
+            }
+            .bg-deco {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Subtle Background Decorations -->
+    <svg class="bg-deco" style="top: -5%; right: -5%; width: 400px; height: 400px;" viewBox="0 0 24 24">
+        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+    </svg>
+    <svg class="bg-deco" style="bottom: 10%; left: -2%; width: 350px; height: 350px;" viewBox="0 0 24 24" fill="none" stroke="#eba2bb" stroke-width="0.5">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M12 6v12M6 12h12"/>
+    </svg>
+
+    <div class="page-shell">
+        <header>
+            <h1>Chapter 38 — Hierarchical Architecture</h1>
+        </header>
+
+        <main class="map-canvas">
+            
+            <!-- BRANCH 1 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Overall Appraisal of the Patient</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10">
+                                <div class="card card-group">
+                                    <span>First Impressions and Constitutional Status</span>
+                                </div>
+                                <div class="parent-connector"></div>
+                            </div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>General Appearance and Demeanor</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Gait, Posture, and Stature</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Nutritional Status and Cachexia</span></div></div>
+                            </div>
+                        </div>
+
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10">
+                                <div class="card card-group">
+                                    <span>Behavioral, Cognitive, and Emotional Assessment</span>
+                                </div>
+                                <div class="parent-connector"></div>
+                            </div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Dental Anxiety and Dental Phobia</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Level of Cooperativeness and Compliance</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Mental Alertness and Cognitive Impairment</span></div></div>
+                            </div>
+                        </div>
+
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10">
+                                <div class="card card-group">
+                                    <span>Evaluation of Vital Signs</span>
+                                </div>
+                                <div class="parent-connector"></div>
+                            </div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Blood Pressure</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Pulse Rate</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Respiratory Rate</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Body Temperature</span></div></div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 2 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Health History</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Medical History Questionnaire</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Standardized Screening Forms</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Review of Systems Checklist</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Medical History Interview</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Clarification of Positive Questionnaire Responses</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Chronological Medical Narrative</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Systemic Diseases and Conditions with Periodontal Implications</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Cardiovascular Disorders</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Endocrine and Metabolic Disorders</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Hematologic and Oncologic Conditions</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Immunologic and Infectious Diseases</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Pharmacologic History and Drug Interactions</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Prescription and Non-Prescription Medications</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Herbal Supplements and Alternative Remedies</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Drugs Associated with Gingival Overgrowth</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Drug Allergies and Hypersensitivity Reactions</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Physiological States and Transitions</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Pregnancy and Lactation</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Menopause and Osteoporosis</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Aging and Senescence</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent">
+                            <div class="child-connector"></div>
+                            <div class="card card-group"><span>Present Systemic Illnesses and Interdisciplinary Consultations</span></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 3 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Dental History</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18c-1.5 0-2.5-1-3-2.5l-.5-3c-.25-1.5-1.5-2-3-2v-1.5c2 0 3.5-1 3.5-3h4c0 2 1.5 3 3.5 3v1.5c-1.5 0-2.75.5-3 2l-.5 3c-.5 1.5-1.5 2.5-3 2.5z"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Chief Complaint</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Subjective Symptomatology</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Onset, Duration, Location, and Character of Symptoms</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Previous Dental and Periodontal Treatment</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Non-Surgical Periodontal Therapy</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Surgical Periodontal Intervention</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Maintenance and Supportive Periodontal Therapy</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Oral Hygiene Habits</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Toothbrushing</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Interdental Cleaning</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Adjunctive Oral Hygiene Aids</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Parafunctional Habits and Occlusal Behaviors</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Bruxism</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Nail Biting and Foreign Object Chewing</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Lifestyle Factors and Behavioral Exposures</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Smoking and Tobacco Use</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Alcohol Consumption and Substance Abuse</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Dietary Habits and Nutritional Exposures</span></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 4 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Photographic Documentation and Study Models</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Intraoral Photography</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Frontal Occlusal View</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Lateral Buccal Views</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Maxillary Occlusal Arch View</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Mandibular Occlusal Arch View</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Extraoral Photography</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Frontal Facial View</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Profile View</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Diagnostic Study Models</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Anatomic Alveolar and Gingival Reproductions</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Interocclusal Records</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Jaw Articulation Assessment</span></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 5 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Clinical Examination</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Examination of Extraoral Structures</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div>
+                                    <div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Temporomandibular Joints</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Palpation for Tenderness and Inflammation</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Joint Sounds</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Mandibular Range of Motion</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Pathways of Closure</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div>
+                                    <div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Muscles of Mastication</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Masseter</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Temporalis</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Medial Pterygoid</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Lateral Pterygoid</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div>
+                                    <div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Cervicofacial Lymph Nodes</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Submental and Submandibular Nodes</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Cervical Chain</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Supraclavicular Lymph Nodes</span></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Examination of Intraoral Structures</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf font-semibold"><span>Lips and Oral Mucosa</span></div></div>
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div>
+                                    <div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Salivary Glands</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Major Salivary Glands</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Salivary Flow Assessment</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf font-semibold"><span>Floor of the Mouth</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf font-semibold"><span>Tongue</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf font-semibold"><span>Hard and Soft Palate</span></div></div>
+                            </div>
+                        </div>
+
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Examination of the Periodontium</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div>
+                                    <div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Visual Examination of the Gingival Tissues</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Gingival Color</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Gingival Size</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Gingival Contour</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Gingival Consistency</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Gingival Surface Texture</span></div></div>
+                                        <div class="relative has-parent has-children flex items-center gap-16">
+                                            <div class="child-connector"></div>
+                                            <div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Gingival Position</span></div><div class="parent-connector"></div></div>
+                                            <div class="node-group node-group-dense">
+                                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Relationship to the Cementoenamel Junction</span></div></div>
+                                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Gingival Recession</span></div></div>
+                                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Gingival Overgrowth / Pseudopockets</span></div></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 6 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Tactile Periodontal Examination</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><path d="M12 2l3 9h9l-7 5.5 3 9-8-6.5-8 6.5 3-9L2 11h9z"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Periodontal Probing</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Probing Depth</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Sulcus Depth</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Periodontal Pocket Depth</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Six-Site Recording</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Clinical Attachment Level</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Cementoenamel Junction as the Fixed Reference Point</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>CAL in the Presence of Gingival Recession</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>CAL in the Presence of Gingival Overgrowth</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Probing Technique and Angulation</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Walking Probe Technique</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Parallel Orientation to the Long Axis of the Tooth</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Interproximal Angulation</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Factors Affecting Probing Accuracy</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Probe Design and Tip Diameter</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Probing Force</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Gingival Inflammation</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Calculus and Restorative Obstructions</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Tooth Anatomy and Root Variations</span></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Bleeding on Probing</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Bleeding Indices</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Clinical Significance of Bleeding on Probing</span></div></div>
+                            </div>
+                        </div>
+
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Suppuration</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Detection by Digital Palpation</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Clinical Significance</span></div></div>
+                            </div>
+                        </div>
+
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Assessment of Furcation Involvement</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Horizontal Furcation Classification</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Grade I</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Grade II</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Grade III</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Grade IV</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Vertical Furcation Classification</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Subclass A</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Subclass B</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Subclass C</span></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Assessment of Tooth Mobility</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Physiologic and Pathologic Mobility</span></div></div>
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Clinical Measurement of Mobility</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Grade 1</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Grade 2</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Grade 3</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Fremitus Test</span></div></div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 7 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Periodontal Charting</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Manual Periodontal Charting</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Paper-Based Periodontal Grid Systems</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Standardized Symbols and Notations</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div>
+                            <div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Computerized and Digital Charting</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Electronic Health Records Integration</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Voice-Activated Recording Systems</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Automatic Data Entry and Progression Metrics</span></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 8 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Examination of the Teeth and Implants</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><path d="M12 21c-2 0-3.5-1.5-4-3.5l-1-4.5c-.5-2-2-3-4-3v-2c3 0 5-2 5-5h6c0 3 2 5 5 5v2c-2 0-3.5 1-4 3l-1 4.5c-.5 2-2 3.5-4 3.5z"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Caries</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Visual Detection</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Tactile Detection</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Wasting Diseases of the Teeth</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Attrition</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Abrasion</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Erosion</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Abfraction</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Dentinal Hypersensitivity</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Hydrodynamic Theory</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Thermal, Tactile, and Osmotic Triggers</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Proximal Contacts and Food Impaction</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Evaluation of Contact Tightness</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Plunger Cusps and Marginal Ridge Discrepancies</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Pathologic Migration</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Tipping</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Extrusion</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Rotation</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Flaring</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Relationship to Loss of Periodontal Support</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Occlusal Relationships and Trauma from Occlusion</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Primary Trauma from Occlusion</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Secondary Trauma from Occlusion</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Premature Contacts</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Occlusal Interferences</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Wear Facets</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Examination of Dental Implants and Implant-Supported Restorations</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Peri-implant Probing Depths</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Peri-implant Bleeding on Probing and Suppuration</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Implant Mobility</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Prosthetic Component Integrity</span></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 9 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Radiographic Examination</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Intraoral Radiography</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Periapical Radiographs</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Bone Height</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Lamina Dura</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Periodontal Ligament Space</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Periapical Structures</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Bitewing Radiographs</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Crestal Bone Level</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Horizontal Bone Loss</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Vertical Bone Loss</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Radiographic Calculus</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf font-semibold"><span>Full-Mouth Series</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Extraoral Radiography</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Panoramic Radiography</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Cone-Beam Computed Tomography</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Three-Dimensional Bone Loss Patterns</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Intrabony Defect Geometry</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Furcation Anatomy</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Implant Site Assessment</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Anatomical Landmark Localization</span></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 10 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Laboratory Tests to Aid Clinical Diagnosis</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><path d="M10 2v7.31M14 2v7.31M8.5 2h7M14 9.31a4.7 4.7 0 0 1 1 2.69 5 5 0 0 1-10 0 4.7 4.7 0 0 1 1-2.69V2h8v7.31z"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Microbiologic Tests</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Bacterial Culture</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Antibiotic Susceptibility Testing</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Microscopic Techniques</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Molecular Assays</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Biochemical and Genetic Tests</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Gingival Crevicular Fluid Assays</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Salivary Diagnostics</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Genetic Susceptibility Screening</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Biopsy and Histopathologic Examination</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Persistent Lesions</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Atypical Lesions</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Potentially Malignant Lesions</span></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 11 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Diagnosis and Classification of Periodontitis</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Classification of Periodontal Diseases and Conditions</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Staging</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Stage I</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Stage II</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Stage III</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Stage IV</span></div></div>
+                                    </div>
+                                </div>
+                                <div class="relative has-parent has-children flex items-center gap-16">
+                                    <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-leaf font-semibold"><span>Grading</span></div><div class="parent-connector"></div></div>
+                                    <div class="node-group node-group-dense">
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Grade A</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Grade B</span></div></div>
+                                        <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Grade C</span></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Determination of Severity and Extent</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Localized Periodontitis</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Generalized Periodontitis</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Molar-Incisor Pattern</span></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BRANCH 12 -->
+            <section class="branch">
+                <div class="branch-root relative z-10">
+                    <div class="card card-root">
+                        <span>Assessment of Biofilm Control and Patient Education</span>
+                        <svg class="icon-sm" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                    </div>
+                    <div class="root-connector"></div>
+                </div>
+                <div class="branch-content">
+                    <div class="node-group">
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Plaque and Biofilm Indices</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>O'Leary Plaque Control Record</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Silness and Löe Plaque Index</span></div></div>
+                            </div>
+                        </div>
+                        <div class="relative has-parent has-children flex items-center gap-16">
+                            <div class="child-connector"></div><div class="relative flex-shrink-0 z-10"><div class="card card-group"><span>Patient Motivation and Instruction</span></div><div class="parent-connector"></div></div>
+                            <div class="node-group">
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Behavioral Modification</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Tailored Oral Hygiene Education</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Reinforcement</span></div></div>
+                                <div class="relative has-parent"><div class="child-connector"></div><div class="card card-leaf"><span>Long-Term Recall Strategy</span></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+</body>
+</html>
